@@ -1,6 +1,7 @@
 import math
 import numpy as np
 import matplotlib.pyplot as plt
+from models.black_scholes import BlackScholesPricer
 
 
 class VerticalSpread:
@@ -53,14 +54,37 @@ class VerticalSpread:
     def expiration_pnl(self, S):
         return sum(self.leg_payoffs(S)) - self.entry_debit
 
-    def plot_payoff(self, show_legs=False):
+    def leg_values(self, spot, days, volatility, rate):
+        if days == 0:
+            return self.leg_payoffs(spot)
+        years = days / 365
+        if spot == 0:
+            discount = math.exp(-rate * years)
+            long, short = self.leg_payoffs(0)
+            return long * discount, short * discount
+
+        def price(strike):
+            return BlackScholesPricer(spot, strike, years, rate, volatility, self.call).price * self.size
+
+        return price(self.long_strike), -price(self.short_strike)
+
+    def plot_payoff(self, show_legs=False, spot=None, days=0, volatility=0.2, rate=0.05):
         low, high = sorted((self.long_strike, self.short_strike))
         padding = max(self.width, high * 0.05)
-        prices = np.unique(np.r_[np.linspace(max(0, low - padding), high + padding, 301), low, high])
+        left, right = max(0, low - padding), high + padding
+        if spot is not None:
+            left, right = min(left, spot), max(right, spot)
+        prices = np.unique(np.r_[np.linspace(left, right, 121), low, high])
         long, short = np.array([self.leg_payoffs(S) for S in prices]).T
 
         fig, ax = plt.subplots(figsize=(8, 4))
-        ax.plot(prices, long + short - self.entry_debit, lw=2, label="Spread P&L")
+        ax.plot(prices, long + short - self.entry_debit, lw=2, label="Expiration P&L")
+        if days:
+            long, short = np.array([self.leg_values(s, days, volatility, rate) for s in prices]).T
+            ax.plot(prices, long + short - self.entry_debit, lw=2, label=f"P&L with {days} days left")
+        if spot is not None:
+            pnl = sum(self.leg_values(spot, days, volatility, rate)) - self.entry_debit
+            ax.scatter(spot, pnl, color="black", zorder=4, label="Selected scenario")
         if show_legs:
             ax.plot(prices, long - self.long_premium * self.size, '--', label="Long Leg P&L")
             ax.plot(prices, short + self.short_premium * self.size, '--', label="Short Leg P&L")
@@ -68,8 +92,8 @@ class VerticalSpread:
         ax.axvline(self.long_strike, color='gray', ls=':', label=f"Long Strike (${self.long_strike:g})")
         ax.axvline(self.short_strike, color='gray', ls='--', label=f"Short Strike (${self.short_strike:g})")
         if self.breakeven is not None:
-            ax.axvline(self.breakeven, color='green', ls=':', label=f"Breakeven (${self.breakeven:g})")
-        ax.set_xlabel("Underlying Price at Expiration ($)")
+            ax.axvline(self.breakeven, color='green', ls=':', label=f"Expiration breakeven (${self.breakeven:g})")
+        ax.set_xlabel("Underlying Price ($)")
         ax.set_ylabel("Position P&L ($)")
         ax.legend(fontsize='small')
         ax.grid(True, alpha=0.3)

@@ -23,8 +23,8 @@ def load_spread_example():
         st.session_state.pop("vertical_spread", None)
 
 
-def show_vertical_spreads_tab():
-    st.header("Vertical Spread Analyzer")
+def show_vertical_spreads_tab(rate):
+    st.header("Vertical Spread Simulator")
     st.caption("Both legs share one expiry. Premiums are per share; P&L is for the entire position, before fees.")
     for key, value in zip(INPUT_KEYS, EXAMPLES["Bull Call"]):
         st.session_state.setdefault(f"spread_{key}", value)
@@ -42,13 +42,13 @@ def show_vertical_spreads_tab():
             short_premium = st.number_input("Premium Received", min_value=0.0, step=0.1, key="spread_short_premium")
         quantity = st.number_input("Number of Spreads", min_value=1, step=1, key="spread_quantity")
         multiplier = st.number_input("Contract Multiplier", min_value=1, step=1, key="spread_multiplier")
-        submitted = st.form_submit_button("Analyze Spread")
+        submitted = st.form_submit_button("Simulate Spread")
 
     if submitted:
         try:
             st.session_state["vertical_spread"] = VerticalSpread(
                 long_strike, short_strike, long_premium, short_premium, quantity, multiplier, option_type == 'Call')
-            st.session_state.pop("spread_expiration_price", None)
+            st.session_state.pop("spread_scenario_price", None)
         except ValueError as e:
             st.session_state.pop("vertical_spread", None)
             st.error(str(e))
@@ -73,26 +73,32 @@ def show_vertical_spreads_tab():
     elif spread.min_pnl == 0 or spread.max_pnl == 0:
         st.caption("Breakeven marks the edge of a zero-P&L price range.")
 
-    st.subheader("Expiration P&L")
+    st.subheader("Price scenario")
+    first, second, third = st.columns(3)
+    default_price = spread.breakeven if spread.breakeven is not None else (spread.long_strike + spread.short_strike) / 2
+    spot = first.number_input("Scenario stock price ($)", value=float(default_price), min_value=0.0, step=1.0, key="spread_scenario_price")
+    days = second.slider("Days to expiration", 0, 730, 30, key="spread_days")
+    iv = third.slider("Implied volatility (%)", 1, 200, 20, key="spread_iv") / 100
+    st.caption(f"Before expiration, both legs use European Black–Scholes values with the selected volatility, zero dividends, and the sidebar rate ({rate:.1%}).")
+    long_value, short_value = spread.leg_values(spot, days, iv, rate)
+    pnl = long_value + short_value - spread.entry_debit
+    st.metric("Scenario P&L", f"${pnl:,.2f}")
     show_legs = st.checkbox("Show Individual Legs", key="spread_show_legs")
-    fig = spread.plot_payoff(show_legs)
+    fig = spread.plot_payoff(show_legs, spot, days, iv, rate)
     st.pyplot(fig)
     plt.close(fig)
 
-    st.subheader("Inspect Expiration P&L")
-    default_price = spread.breakeven if spread.breakeven is not None else (spread.long_strike + spread.short_strike) / 2
-    S = st.number_input("Underlying Price at Expiration", value=float(default_price), min_value=0.0, step=1.0, key="spread_expiration_price")
-    long_payoff, short_payoff = spread.leg_payoffs(S)
+    st.subheader("Scenario breakdown")
     long_cash = -spread.long_premium * spread.size
     short_cash = spread.short_premium * spread.size
     option_type = "Call" if spread.call else "Put"
     rows = [
-        {"Leg": f"Long {option_type}", "Strike": spread.long_strike, "Payoff ($)": long_payoff,
-         "Entry Cash Flow ($)": long_cash, "P&L ($)": long_payoff + long_cash},
-        {"Leg": f"Short {option_type}", "Strike": spread.short_strike, "Payoff ($)": short_payoff,
-         "Entry Cash Flow ($)": short_cash, "P&L ($)": short_payoff + short_cash},
-        {"Leg": "Spread", "Strike": None, "Payoff ($)": long_payoff + short_payoff,
-         "Entry Cash Flow ($)": -spread.entry_debit, "P&L ($)": spread.expiration_pnl(S)},
+        {"Leg": f"Long {option_type}", "Strike": spread.long_strike, "Position Value ($)": long_value,
+         "Entry Cash Flow ($)": long_cash, "P&L ($)": long_value + long_cash},
+        {"Leg": f"Short {option_type}", "Strike": spread.short_strike, "Position Value ($)": short_value,
+         "Entry Cash Flow ($)": short_cash, "P&L ($)": short_value + short_cash},
+        {"Leg": "Spread", "Strike": None, "Position Value ($)": long_value + short_value,
+         "Entry Cash Flow ($)": -spread.entry_debit, "P&L ($)": pnl},
     ]
     st.dataframe(pd.DataFrame(rows).round(2), hide_index=True)
     st.caption("Positive cash flow is received; negative cash flow is paid.")

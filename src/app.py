@@ -75,4 +75,4 @@ with tab4:
     show_implied_volatility_tab(S, K, T, r, is_call, ticker)
 
 with tab5:
-    show_vertical_spreads_tab()
+    show_vertical_spreads_tab(r)
