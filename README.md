@@ -19,6 +19,28 @@ uv run --frozen streamlit run src/app.py
 
 A new browser window should open with the dashboard at `http://localhost:8501`. If not, you can manually open this address in your browser.
 
+## Compare American and European exercise
+
+In **American Options**, try a put with a $100 underlying price, a $105 strike, one year remaining, 5% interest, 20% volatility and 2,000 steps. The American price is about $8.74. Immediate exercise pays $5. The ability to exercise later is valuable even though waiting is optimal at this price in the model.
+
+The tab prices both contracts on the same Cox–Ross–Rubinstein tree so that the premium isolates the exercise right. The continuation value discounts the next step’s American values, preserving later exercise rights. Change the step count to see discretization effects. The European tab uses the continuous Black–Scholes formula. All prices are per share, before fees.
+
+Select **Show exercise boundary and timing**. For this put, about 60% of paths exercise before expiry under the tree’s risk-neutral probabilities. These probabilities describe the pricing model and can differ from real-world odds. Each dot marks the highest underlying price on that step where exercising the put beats waiting. A missing dot means no node favors exercise. A coarse grid can make the boundary jagged.
+
+Hover over a dot to see the probability of first exercise at that step and the cumulative probability up to that step. The model counts each path once and waits on ties. Switching to a call at the same rate gives zero early exercise probability because the model assumes no dividends.
+
+For Python use, pass `track_exercise=True` to `BinomialTreePricer`. The arrays `exercise_boundary` and `first_exercise_probability` start at step zero and exclude expiry. A missing boundary is `NaN`. Tracking stores one boundary per step and propagates the remaining path probabilities forward using linear memory.
+
+## Compare Monte Carlo precision
+
+In **Monte Carlo Sim**, select **Compare antithetic sampling**. With the default call, 200 paths and seed 42, the antithetic standard error is about $0.51 compared with $0.83 for plain sampling. Yet the antithetic price is farther from the $8.02 Black–Scholes value on this run. Standard error estimates the spread of prices across repeated runs. Change the seed to see how the gap varies, or select **Show Plots** to compare running estimates.
+
+`MonteCarloPricer(N=200, seed=42, antithetic=True)` prices 100 independent pairs of opposite shocks. Each pair’s average payoff contributes one observation to the standard error. Use an even `N` of at least four for pairs, or at least two paths for plain sampling. The tab flags fewer than ten positive observations and withholds precision comparisons when the sample shows no variation despite a stochastic payoff.
+
+## Offline verification
+
+After `uv sync --locked`, run `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`. The suite checks pricing, first-exercise probabilities against hand-calculated paths, and Streamlit interactions with manual inputs. It does not use a broker or request market quotes.
+
 ## Hosting a public demo
 
 Keep Streamlit and deploy on [Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud), which offers free hosting connected to GitHub:
@@ -42,4 +64,4 @@ Apps [sleep after 12 hours without traffic](https://docs.streamlit.io/deploy/str
 - Yahoo Finance supplies the latest available daily close, rather than a streaming quote. Stock prices and option midpoints are cached for five minutes. When quotes are unavailable, the dashboard accepts manual inputs.
 - Implied volatility uses a bounded Newton–Raphson solver with bisection fallback between 1% and 200%. A price outside that range produces a message instead of an invalid result. Stock option quotes may be American, so their European-model IV is an approximation.
 - Greeks use annual theta and vega/rho per 1.0 change in volatility/rate. Divide vega or rho by 100 for a one percentage point change.
-- Low volatility combined with high rates can require more tree steps for valid CRR probabilities; the dashboard reports the required minimum.
+- Low volatility combined with high rates can require more tree steps for valid CRR probabilities. The dashboard reports the required minimum. At the exact limit only one path has positive pricing probability, so the model uses that path directly.
