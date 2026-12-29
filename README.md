@@ -31,6 +31,12 @@ Hover over a dot to see the probability of first exercise at that step and the c
 
 For Python use, pass `track_exercise=True` to `BinomialTreePricer`. The arrays `exercise_boundary` and `first_exercise_probability` start at step zero and exclude expiry. A missing boundary is `NaN`. Tracking stores one boundary per step and propagates the remaining path probabilities forward using linear memory.
 
+## Compare Monte Carlo precision
+
+In **Monte Carlo Sim**, select **Compare antithetic sampling**. With the default call, 200 paths and seed 42, the antithetic standard error is about $0.51 compared with $0.83 for plain sampling. Yet the antithetic price is farther from the $8.02 Black–Scholes value on this run. Standard error estimates the spread of prices across repeated runs. Change the seed to see how the gap varies, or select **Show Plots** to compare running estimates.
+
+`MonteCarloPricer(N=200, seed=42, antithetic=True)` prices 100 independent pairs of opposite shocks. Each pair’s average payoff contributes one observation to the standard error. Use an even `N` of at least four for pairs, or at least two paths for plain sampling. The tab flags fewer than ten positive observations and withholds precision comparisons when the sample shows no variation despite a stochastic payoff.
+
 ## Offline verification
 
 After `uv sync --locked`, run `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`. The suite checks pricing, first-exercise probabilities against hand-calculated paths, and Streamlit interactions with manual inputs. It does not use a broker or request market quotes.
