@@ -5,6 +5,29 @@ from streamlit.testing.v1 import AppTest
 
 
 class Dashboard(unittest.TestCase):
+    def test_boundary_chart_follows_exercise_policy(self):
+        app = AppTest.from_file(str(Path(__file__).parents[1] / "src" / "app.py"), default_timeout=30)
+        app.run()
+        self.assertFalse(app.get("vega_lite_chart"))
+        toggle = next(item for item in app.checkbox if item.label == "Show exercise boundary and timing")
+        toggle.check().run()
+
+        def probability():
+            return next(item.value for item in app.metric if item.label == "Risk-neutral probability of early exercise")
+
+        self.assertEqual(probability(), "0.00%")
+        self.assertFalse(app.get("vega_lite_chart"))
+        app.sidebar.selectbox[0].select("Put").run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertEqual(probability(), "59.05%")
+        self.assertEqual(len(app.get("vega_lite_chart")), 1)
+        app.sidebar.number_input[0].set_value(250.0).run()
+        self.assertEqual(probability(), "<0.01%")
+        app.sidebar.selectbox[0].select("Call").run()
+        self.assertEqual(probability(), "0.00%")
+        self.assertFalse(app.get("vega_lite_chart"))
+
     def test_american_comparison_follows_sidebar_and_recovers_from_bad_grid(self):
         app = AppTest.from_file(str(Path(__file__).parents[1] / "src" / "app.py"), default_timeout=30)
         app.run()
