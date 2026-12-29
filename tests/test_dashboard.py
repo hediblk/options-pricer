@@ -1,0 +1,29 @@
+from pathlib import Path
+import unittest
+
+from streamlit.testing.v1 import AppTest
+
+
+class Dashboard(unittest.TestCase):
+    def test_american_comparison_follows_sidebar_and_recovers_from_bad_grid(self):
+        app = AppTest.from_file(str(Path(__file__).parents[1] / "src" / "app.py"), default_timeout=30)
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+
+        def metric(label):
+            return next(item.value for item in app.metric if item.label == label)
+
+        def slider(label):
+            return next(item for item in app.slider if item.label == label)
+
+        self.assertEqual(metric("Early exercise premium"), "$0.00")
+        app.sidebar.selectbox[0].select("Put").run()
+        self.assertGreater(float(metric("Early exercise premium")[1:]), 0)
+        slider("Risk-Free Rate (r)").set_value(0.2)
+        slider("Volatility (sigma)").set_value(0.01).run()
+        self.assertTrue(any("tree steps" in error.value for error in app.error))
+        slider("Steps").set_value(2000).run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertEqual(metric("American put"), "$5.00")

@@ -19,6 +19,16 @@ uv run --frozen streamlit run src/app.py
 
 A new browser window should open with the dashboard at `http://localhost:8501`. If not, you can manually open this address in your browser.
 
+## Compare American and European exercise
+
+In **American Options**, try a put with a $100 underlying price, a $105 strike, one year remaining, 5% interest, 20% volatility and 2,000 steps. The American price is about $8.74. Immediate exercise pays $5. The ability to exercise later is valuable even though waiting is optimal at this price in the model.
+
+The tab prices both contracts on the same Cox–Ross–Rubinstein tree so that the premium isolates the exercise right. The continuation value discounts the next step’s American values, preserving later exercise rights. Change the step count to see discretization effects. The European tab uses the continuous Black–Scholes formula. All prices are per share, before fees.
+
+## Offline verification
+
+After `uv sync --locked`, run `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`. The suite covers tree pricing and a Streamlit interaction with manual inputs. It does not use a broker or request market quotes.
+
 ## Hosting a public demo
 
 Keep Streamlit and deploy on [Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud), which offers free hosting connected to GitHub:
